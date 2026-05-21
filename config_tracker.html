@@ -1,0 +1,222 @@
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); }
+#toolbar { display: flex; align-items: center; gap: 10px; padding: 10px 0 8px; flex-wrap: wrap; }
+#toolbar button { font-size: 13px; padding: 5px 12px; }
+#toolbar label { font-size: 13px; color: var(--color-text-secondary); }
+#canvas-wrap { position: relative; width: 100%; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); overflow: hidden; background: #111; cursor: crosshair; }
+canvas { display: block; width: 100%; }
+#overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+#results { margin-top: 12px; }
+#dot-list { font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+th { text-align: left; padding: 5px 8px; font-weight: 500; color: var(--color-text-secondary); border-bottom: 0.5px solid var(--color-border-tertiary); }
+td { padding: 5px 8px; border-bottom: 0.5px solid var(--color-border-tertiary); color: var(--color-text-primary); }
+tr:last-child td { border-bottom: none; }
+#stats { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.stat { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 8px 14px; font-size: 13px; }
+.stat label { color: var(--color-text-secondary); font-size: 12px; }
+.stat span { font-weight: 500; font-size: 16px; display: block; }
+#hint { font-size: 13px; color: var(--color-text-secondary); margin-top: 6px; }
+#scale-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-secondary); margin-top: 6px; }
+#scale-row input[type=number] { width: 70px; font-size: 13px; padding: 3px 6px; border: 0.5px solid var(--color-border-secondary); border-radius: 4px; background: var(--color-background-primary); color: var(--color-text-primary); }
+.unit-input { width:48px;font-size:13px;padding:3px 6px;border:0.5px solid var(--color-border-secondary);border-radius:4px;background:var(--color-background-primary);color:var(--color-text-primary); }
+</style>
+
+<div id="toolbar">
+  <button onclick="clearAll()">Clear all</button>
+  <button onclick="undoLast()">Undo last</button>
+  <button onclick="exportCSV()">Export CSV ↗</button>
+  <label id="count-label">0 points placed</label>
+</div>
+
+<div id="scale-row">
+  <label>Scale: 1 px =</label>
+  <input type="number" id="scale-val" value="1" min="0.0001" step="any" />
+  <input type="text" id="scale-unit" class="unit-input" value="px" />
+  <label style="color:var(--color-text-tertiary);font-size:12px;">(set real-world units for scaled distances)</label>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="imgCanvas"></canvas>
+  <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<p id="hint">Click on the image to place a marker on each red dot. Points are numbered in order.</p>
+
+<div id="results">
+  <div id="stats"></div>
+  <div id="dot-list"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('imgCanvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const wrap = document.getElementById('canvas-wrap');
+
+let img = new Image();
+let points = [];
+let imgW = 0, imgH = 0;
+let currentFilename = 'image';
+
+img.onload = () => {
+  imgW = img.naturalWidth;
+  imgH = img.naturalHeight;
+  canvas.width = imgW;
+  canvas.height = imgH;
+  ctx.drawImage(img, 0, 0);
+  overlay.setAttribute('viewBox', `0 0 ${imgW} ${imgH}`);
+};
+img.src = 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/JPEG_example_flower.jpg/320px-JPEG_example_flower.jpg';
+
+function loadUserImage(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  currentFilename = file.name;
+  const reader = new FileReader();
+  reader.onload = ev => { img.src = ev.target.result; points = []; render(); };
+  reader.readAsDataURL(file);
+}
+
+wrap.addEventListener('click', e => {
+  const rect = wrap.getBoundingClientRect();
+  const scaleX = imgW / rect.width;
+  const scaleY = imgH / rect.height;
+  const x = (e.clientX - rect.left) * scaleX;
+  const y = (e.clientY - rect.top)  * scaleY;
+  points.push({ x: Math.round(x), y: Math.round(y) });
+  render();
+});
+
+function render() {
+  overlay.innerHTML = '';
+  const scale = parseFloat(document.getElementById('scale-val').value) || 1;
+  const unit  = document.getElementById('scale-unit').value || 'px';
+
+  points.forEach((p, i) => {
+    const r  = Math.max(10, imgW * 0.007);
+    const fs = Math.max(12, imgW * 0.012);
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx', p.x); circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', r);
+    circle.setAttribute('fill', 'rgba(0,220,80,0.25)');
+    circle.setAttribute('stroke', '#00dd50');
+    circle.setAttribute('stroke-width', Math.max(2, imgW*0.0015));
+    overlay.appendChild(circle);
+
+    const dot = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+    dot.setAttribute('r', Math.max(3, r*0.3));
+    dot.setAttribute('fill', '#00dd50');
+    overlay.appendChild(dot);
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+    text.setAttribute('x', p.x + r + fs*0.3);
+    text.setAttribute('y', p.y + fs*0.35);
+    text.setAttribute('font-size', fs);
+    text.setAttribute('fill', '#00dd50');
+    text.setAttribute('font-weight', '500');
+    text.setAttribute('font-family', 'sans-serif');
+    text.textContent = i + 1;
+    overlay.appendChild(text);
+
+    if (i > 0) {
+      const prev = points[i-1];
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1', prev.x); line.setAttribute('y1', prev.y);
+      line.setAttribute('x2', p.x);    line.setAttribute('y2', p.y);
+      line.setAttribute('stroke', '#ffcc00');
+      line.setAttribute('stroke-width', Math.max(1.5, imgW*0.001));
+      line.setAttribute('stroke-dasharray', Math.max(6, imgW*0.004));
+      overlay.appendChild(line);
+
+      const mx = (prev.x + p.x) / 2;
+      const my = (prev.y + p.y) / 2;
+      const pxDist = Math.hypot(p.x - prev.x, p.y - prev.y);
+      const realDist = pxDist * scale;
+      const label = document.createElementNS('http://www.w3.org/2000/svg','text');
+      label.setAttribute('x', mx); label.setAttribute('y', my - fs*0.5);
+      label.setAttribute('font-size', Math.max(11, fs*0.85));
+      label.setAttribute('fill', '#ffcc00');
+      label.setAttribute('text-anchor','middle');
+      label.setAttribute('font-weight','500');
+      label.setAttribute('font-family','sans-serif');
+      label.textContent = (realDist < 10 ? realDist.toFixed(2) : realDist.toFixed(1)) + ' ' + unit;
+      overlay.appendChild(label);
+    }
+  });
+
+  document.getElementById('count-label').textContent = points.length + ' point' + (points.length!==1?'s':'') + ' placed';
+  buildTable(scale, unit);
+}
+
+function buildTable(scale, unit) {
+  const stats = document.getElementById('stats');
+  const list  = document.getElementById('dot-list');
+
+  if (points.length === 0) { stats.innerHTML = ''; list.innerHTML = ''; return; }
+
+  let rows = `<table><thead><tr><th>#</th><th>cx (px)</th><th>cy (px)</th><th>dist to next (${unit})</th></tr></thead><tbody>`;
+  let totalDist = 0, minD = Infinity, maxD = 0;
+
+  points.forEach((p, i) => {
+    let distStr = '—';
+    if (i < points.length - 1) {
+      const q = points[i+1];
+      const d = Math.hypot(q.x - p.x, q.y - p.y) * scale;
+      totalDist += d;
+      if (d < minD) minD = d;
+      if (d > maxD) maxD = d;
+      distStr = (d < 10 ? d.toFixed(2) : d.toFixed(1)) + ' ' + unit;
+    }
+    rows += `<tr><td>${i+1}</td><td>${p.x}</td><td>${p.y}</td><td>${distStr}</td></tr>`;
+  });
+  rows += '</tbody></table>';
+  list.innerHTML = rows;
+
+  if (points.length >= 2) {
+    const avgD = totalDist / (points.length - 1);
+    stats.innerHTML = `
+      <div class="stat"><label>total path</label><span>${totalDist < 100 ? totalDist.toFixed(2) : Math.round(totalDist)} ${unit}</span></div>
+      <div class="stat"><label>avg segment</label><span>${avgD < 100 ? avgD.toFixed(2) : Math.round(avgD)} ${unit}</span></div>
+      <div class="stat"><label>min segment</label><span>${minD < 100 ? minD.toFixed(2) : Math.round(minD)} ${unit}</span></div>
+      <div class="stat"><label>max segment</label><span>${maxD < 100 ? maxD.toFixed(2) : Math.round(maxD)} ${unit}</span></div>
+    `;
+  } else {
+    stats.innerHTML = '';
+  }
+}
+
+function clearAll() { points = []; render(); }
+function undoLast()  { points.pop(); render(); }
+
+document.getElementById('scale-val').addEventListener('input', render);
+document.getElementById('scale-unit').addEventListener('input', render);
+
+function exportCSV() {
+  const scale = parseFloat(document.getElementById('scale-val').value) || 1;
+  const unit  = document.getElementById('scale-unit').value || 'px';
+  let csv = `image,#,cx_px,cy_px,dist_to_next_${unit}\n`;
+  points.forEach((p, i) => {
+    let d = '';
+    if (i < points.length - 1) {
+      const q = points[i+1];
+      d = (Math.hypot(q.x - p.x, q.y - p.y) * scale).toFixed(4);
+    }
+    csv += `${currentFilename},${i+1},${p.x},${p.y},${d}\n`;
+  });
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = currentFilename.replace(/\.[^.]+$/, '') + '_red_dots.csv';
+  a.click();
+}
+</script>
+
+<div style="margin-top:12px; padding: 10px 0; border-top: 0.5px solid var(--color-border-tertiary);">
+  <label style="font-size:13px; color:var(--color-text-secondary);">Load your own image: </label>
+  <input type="file" accept="image/*" onchange="loadUserImage(event)" style="font-size:13px;" />
+</div>

@@ -1,0 +1,75 @@
+# Poetry pyproject.toml: https://python-poetry.org/docs/pyproject/
+[build-system]
+requires = ["poetry_core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+name = "mini-muri-arm-modeling"
+version = "0.0.1"
+description = "Simulations of continuum arms"
+authors = ["Ali Albazroun <aia@illinois.edu>"]
+readme = "README.md"
+license = "MIT"
+repository = "https://github.com/Ali-7800/mini-muri-arm-modeling"
+
+# ...
+packages = [
+    { include = "mini-muri-arm-modeling" }
+]
+
+
+[tool.poetry.dependencies]
+python = ">=3.10,<3.12"
+pyelastica = "^0.3"
+sympy = "^1.13.3"
+dill = "^0.3.9"
+mesh_pyelastica = { git = "https://github.com/Ali-7800/MeshPyElastica.git", branch = "main"}
+svt = { git = "git@github.com:Ali-7800/SVT.git", branch = "main"}
+
+[tool.poetry.dev-dependencies]
+black = "^22.3.0"
+flake8 = "^4.0.1"
+pre-commit = "^2.19.0"
+pytest = "^7.0.1"
+coverage = "^6.3.2"
+pytest-cov = "^3.0.0"
+mypy = "^0.982"
+
+[tool.black]
+# https://github.com/psf/black
+target-version = ["py310"]
+line-length = 88
+color = true
+
+exclude = '''
+/(
+    \.git
+    | \.hg
+    | \.mypy_cache
+    | \.tox
+    | \.venv
+    | _build
+    | buck-out
+    | build
+    | dist
+    | env
+    | venv
+)/
+'''
+
+[tool.mypy]
+# https://mypy.readthedocs.io/en/latest/config_file.html#using-a-pyproject-toml-file
+python_version = "3.10"
+pretty = true
+show_traceback = true
+color_output = true
+check_untyped_defs = false
+ignore_missing_imports = true
+show_column_numbers = true
+show_error_codes = true
+show_error_context = true
+
+[tool.pytest.ini_options]
+# https://docs.pytest.org/en/6.2.x/customize.html#pyproject-toml
+# Directories that are not visited by pytest collector:
+norecursedirs =["hooks", "*.egg", ".eggs", "dist", "build", "docs", ".tox", ".git", "__pycache__"]
